@@ -1,0 +1,16 @@
+{
+  "name": "document-worker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node src/worker.js"
+  },
+  "dependencies": {
+    "axios": "^1.13.2",
+    "bullmq": "^5.0.0",
+    "dotenv": "^16.0.0",
+    "ioredis": "^5.0.0",
+    "mongodb": "^6.0.0"
+  }
+}
