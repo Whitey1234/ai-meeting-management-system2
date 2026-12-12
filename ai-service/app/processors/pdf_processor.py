@@ -13,11 +13,14 @@ def process_pdf(file_path: str) -> dict:
     pdf_path = Path(file_path)
 
     if not pdf_path.exists():
-        raise FileNotFoundError(f"PDF not found: {file_path}")
+        raise FileNotFoundError("PDF not found")
+    if pdf_path.stat().st_size == 0:
+        raise ValueError("PDF is empty")
 
     results = []
 
-    with fitz.open(pdf_path) as document:
+    try:
+      with fitz.open(pdf_path) as document:
         for page_number, page in enumerate(document, start=1):
 
             text = page.get_text("text").strip()
@@ -68,6 +71,8 @@ def process_pdf(file_path: str) -> dict:
                 "method": extraction_method,
                 "text": text
             })
+    except fitz.FileDataError as error:
+        raise ValueError("PDF is corrupted or cannot be decoded") from error
 
     return {
         "filename": pdf_path.name,

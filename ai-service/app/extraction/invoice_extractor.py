@@ -1,6 +1,7 @@
 
 import os
 import json
+import logging
 
 from dotenv import load_dotenv
 from google import genai
@@ -10,18 +11,16 @@ from app.schemas.invoice import InvoiceExtraction
 
 load_dotenv()
 
+logger = logging.getLogger(__name__)
 api_key = os.getenv("GEMINI_API_KEY")
-
-if not api_key:
-    raise ValueError("GEMINI_API_KEY not found in environment")
-
-
-client = genai.Client(api_key=api_key)
+client = genai.Client(api_key=api_key) if api_key else None
 
 
 def extract_invoice(ocr_text: str) -> dict:
-    if not ocr_text or not ocr_text.strip():
-        raise ValueError("OCR text is empty")
+    if not ocr_text or len(ocr_text.strip()) < 10:
+        return InvoiceExtraction().model_dump()
+    if client is None:
+        raise RuntimeError("AI extraction is not configured; set GEMINI_API_KEY")
 
     prompt = f"""
 You are an invoice data extraction system.
@@ -60,17 +59,14 @@ OCR TEXT:
 {ocr_text}
 """
 
-    response = client.models.generate_content(
-        model="gemini-3.5-flash-lite",
-        contents=prompt,
-        config={
-            "response_mime_type": "application/json",
-            "response_schema": InvoiceExtraction
-        }
-    )
-
-    extracted_data = json.loads(response.text)
-
-    validated_data = InvoiceExtraction.model_validate(extracted_data)
-
-    return validated_data.model_dump()
+    try:
+        response = client.models.generate_content(
+            model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"),
+            contents=prompt,
+            config={"response_mime_type": "application/json", "response_schema": InvoiceExtraction}
+        )
+        extracted_data = json.loads(response.text or "{}")
+        return InvoiceExtraction.model_validate(extracted_data).model_dump()
+    except Exception as error:
+        logger.exception("Gemini invoice extraction failed")
+        raise RuntimeError("AI extraction failed; the document is available for retry") from error

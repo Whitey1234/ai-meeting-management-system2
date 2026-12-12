@@ -1,0 +1,3 @@
+# AI prompt and extraction behavior
+
+`app/extraction/invoice_extractor.py` sends the OCR/spreadsheet text to Gemini with the `InvoiceExtraction` Pydantic response schema. The prompt requires null for missing or uncertain fields, numeric monetary values without symbols, preservation of line items, and no guessed OCR corrections. Text shorter than ten non-whitespace characters returns an empty structured invoice without making a paid API request. Gemini model selection uses `GEMINI_MODEL` (default retained as `gemini-3.5-flash-lite`). API and rate-limit errors are logged server-side and recorded as a failed processing status; they are not returned with credentials or internal paths.

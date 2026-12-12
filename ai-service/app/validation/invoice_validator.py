@@ -1,5 +1,6 @@
 
 from decimal import Decimal, InvalidOperation
+import re
 
 
 def to_decimal(value):
@@ -64,9 +65,18 @@ def validate_invoice(invoice: dict) -> dict:
     can_calculate_subtotal = bool(line_items)
 
     for index, item in enumerate(line_items):
+        if not isinstance(item, dict):
+            errors.append({"field": f"line_items[{index}]", "type": "invalid_line_item", "message": "Line item must be an object"})
+            continue
         quantity = to_decimal(item.get("quantity"))
         unit_price = to_decimal(item.get("unit_price"))
         line_total = to_decimal(item.get("line_total"))
+
+        for name, value in (("quantity", quantity), ("unit_price", unit_price), ("line_total", line_total)):
+            if item.get(name) is not None and value is None:
+                errors.append({"field": f"line_items[{index}].{name}", "type": "invalid_number", "message": f"{name} must be numeric"})
+            elif value is not None and value < 0:
+                errors.append({"field": f"line_items[{index}].{name}", "type": "negative_value", "message": f"{name} cannot be negative"})
 
         if quantity is None or unit_price is None:
             can_calculate_subtotal = False
@@ -124,12 +134,16 @@ def validate_invoice(invoice: dict) -> dict:
     # 6. Currency warning
     currency = invoice.get("currency")
 
-    if currency and currency not in ["BDT", "USD", "EUR", "GBP"]:
+    if currency and (not isinstance(currency, str) or not re.fullmatch(r"[A-Za-z]{3}", currency.strip())):
         warnings.append({
             "field": "currency",
             "type": "unknown_currency",
             "message": f"Unrecognized currency code: {currency}"
         })
+    elif currency:
+        normalized = currency.strip().upper()
+        if normalized not in {"BDT", "USD", "EUR", "GBP", "INR", "JPY", "CAD", "AUD", "CNY", "CHF", "SGD", "AED", "SAR", "PKR", "NPR"}:
+            warnings.append({"field": "currency", "type": "unknown_currency", "message": f"Currency code {normalized} is syntactically valid but not in the common-code list"})
 
     requires_manual_review = bool(errors or warnings)
 

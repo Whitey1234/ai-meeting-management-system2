@@ -1,36 +1,92 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# LedgerLens: AI Document Intelligence
 
-## Getting Started
+LedgerLens is a document processing workspace built on Next.js 16, FastAPI, Gemini, MongoDB, and an optional BullMQ worker. Existing PDF extraction remains supported through `/api/documents/pdf`; the unified pipeline also accepts images and spreadsheets.
 
-First, run the development server:
+## Current implementation status
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+- Implemented: digital/scanned multipage PDF extraction, image OCR with preprocessing, CSV and multi-sheet XLS/XLSX parsing, structured Gemini invoice extraction, Pydantic validation, duplicate detection, MongoDB persistence, history, keyword search, corrections, reprocessing, uploads, and field-by-field comparison.
+- Implemented: responsive dashboard wired to API for upload, list/status polling, search, detail view, correction, reprocessing, history, and comparison.
+- Implemented: optional BullMQ consumer and authenticated local enqueue bridge. Without configured Redis, uploads use FastAPI background tasks.
+- Not implemented: Atlas Vector Search / embeddings. The working search path is keyword based.
+- Not measured: extraction accuracy and end-to-end success rates. No labeled dataset exists in this repository; see `docs/evaluation.md`.
+- Configuration required for a real demonstration: MongoDB Atlas `MONGODB_URI`, Gemini `GEMINI_API_KEY`, and Tesseract OCR installed on Windows and available on `PATH` (or set `pytesseract.pytesseract.tesseract_cmd`).
+
+See [architecture](docs/architecture.md), [API reference](docs/api.md), [database schema](docs/database-schema.md), [AI prompt](docs/ai-prompts.md), and [evaluation](docs/evaluation.md).
+
+## Windows setup
+
+Install Python 3.11 or later, Node.js 20 or later, Git, and Tesseract OCR. Install Tesseract from its Windows installer, then verify `tesseract --version` in a new PowerShell window. This project does not require Docker.
+
+From the repository root, create the Python environment and install dependencies:
+
+```powershell
+py -3 -m venv ai-service\.venv
+ai-service\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+pip install -r ai-service\requirements.txt
+Copy-Item .env.example ai-service\.env
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Edit `ai-service\.env` and set `MONGODB_URI` and `GEMINI_API_KEY`. MongoDB Atlas must allow your IP. Never commit the configured `.env` file. Existing uploads and `.env` files are ignored by Git.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Install frontend dependencies (already present in a checked-out development workspace):
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```powershell
+npm.cmd install
+Copy-Item .env.example .env.local
+```
 
-## Learn More
+Set `NEXT_PUBLIC_API_URL=http://localhost:8000` in `.env.local`.
 
-To learn more about Next.js, take a look at the following resources:
+## Run the services
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Start the FastAPI service in PowerShell window 1:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```powershell
+ai-service\.venv\Scripts\Activate.ps1
+uvicorn app.main:app --reload --app-dir ai-service --host 127.0.0.1 --port 8000
+```
 
-## Deploy on Vercel
+Start Next.js in PowerShell window 2:
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```powershell
+npm.cmd run dev
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Open `http://localhost:3000`. FastAPI Swagger UI is at `http://localhost:8000/docs` and health is at `http://localhost:8000/health`.
+
+## Optional Redis / BullMQ worker
+
+Use a managed Redis provider such as Upstash. Add these values to `ai-service/.env` and a root `worker/.env` (keep both private):
+
+```dotenv
+REDIS_URL=rediss://default:...@...upstash.io:6379
+WORKER_TOKEN=use-a-long-random-secret
+FASTAPI_INTERNAL_URL=http://127.0.0.1:8000
+```
+
+Use the same `WORKER_TOKEN` in both environments. Install and start the worker in PowerShell window 3:
+
+```powershell
+cd worker
+npm.cmd install
+npm.cmd run dev
+```
+
+The worker hosts an authenticated queue producer on `127.0.0.1:8001`; the API sends jobs there when `REDIS_URL` is configured. The queue retries failed jobs three times with exponential backoff. If the bridge is unavailable, API uploads fall back to FastAPI background processing. The worker itself requires Redis.
+
+## Tests and checks
+
+Python tests are in `ai-service/tests` and mock external database/API services. Install requirements first, then run:
+
+```powershell
+python -m pytest ai-service\tests -q
+npm.cmd run lint
+npm.cmd run build
+```
+
+Evaluation requires a labeled JSONL dataset (`{"text":"...","expected":{"invoice_number":"..."}}` per line). See `docs/evaluation.md`; use `python ai-service/evaluate.py --dataset path\to\labeled.jsonl --use-gemini` only when live Gemini calls are intended.
+
+## AI-assisted development disclosure
+
+AI assistance was used to audit and extend the existing application, write documentation, and draft tests. Extraction results are generated by Gemini at runtime and must be reviewed when the validation API flags uncertainty or inconsistencies.
