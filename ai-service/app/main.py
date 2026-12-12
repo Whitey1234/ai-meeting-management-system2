@@ -17,6 +17,8 @@ from app.database import (
 )
 from fastapi import Query
 from bson import ObjectId
+from fastapi.encoders import jsonable_encoder
+
 app = FastAPI(
     title="AI Document Intelligence API",
     description="AI-powered document processing and invoice validation",
@@ -190,3 +192,194 @@ async def upload_pdf(file: UploadFile = File(...)):
 
     finally:
         await file.close()
+
+# all api come from mongodb database 
+
+
+@app.post("/api/documents/pdf")
+async def upload_pdf(file: UploadFile = File(...)):
+    # Upload function code
+    pass
+
+
+@app.get("/api/documents")
+async def get_documents(
+    limit: int = Query(default=20, ge=1, le=100),
+    skip: int = Query(default=0, ge=0)
+):
+    try:
+        total = documents_collection.count_documents({})
+
+        documents = list(
+            documents_collection.find(
+                {},
+                {"_id": 0, "extracted_text": 0}
+            )
+            .sort("created_at", -1)
+            .skip(skip)
+            .limit(limit)
+        )
+
+        return jsonable_encoder({
+            "success": True,
+            "total": total,
+            "count": len(documents),
+            "documents": documents
+        })
+
+    except Exception as error:
+        raise HTTPException(
+            status_code=500,
+            detail=str(error)
+        )
+
+@app.get("/api/documents/search")
+async def search_documents(q: str = Query(..., min_length=1)):
+    try:
+        search_query = {
+            "$or": [
+                {"invoice_number": {"$regex": q, "$options": "i"}},
+                {"supplier_name": {"$regex": q, "$options": "i"}},
+                {"customer_name": {"$regex": q, "$options": "i"}}
+            ]
+        }
+
+        invoices = list(
+            invoices_collection.find(
+                search_query,
+                {"_id": 0}
+            ).limit(50)
+        )
+
+        return jsonable_encoder({
+            "success": True,
+            "query": q,
+            "count": len(invoices),
+            "results": invoices
+        })
+
+    except Exception as error:
+        raise HTTPException(
+            status_code=500,
+            detail=str(error)
+        )
+
+
+@app.get("/api/documents/{document_id}")
+async def get_document(document_id: str):
+    try:
+        document = documents_collection.find_one(
+            {"document_id": document_id},
+            {"_id": 0}
+        )
+
+        if not document:
+            raise HTTPException(
+                status_code=404,
+                detail="Document not found"
+            )
+
+        invoice = invoices_collection.find_one(
+            {"document_id": document_id},
+            {"_id": 0}
+        )
+
+        return jsonable_encoder({
+            "success": True,
+            "document": document,
+            "invoice": invoice
+        })
+
+    except HTTPException:
+        raise
+
+    except Exception as error:
+        raise HTTPException(
+            status_code=500,
+            detail=str(error)
+        )
+
+
+
+@app.patch("/api/documents/{document_id}/correction")
+async def correct_invoice(document_id: str, corrections: dict):
+    try:
+        existing_invoice = invoices_collection.find_one(
+            {"document_id": document_id},
+            {"_id": 0}
+        )
+
+        if not existing_invoice:
+            raise HTTPException(
+                status_code=404,
+                detail="Invoice not found"
+            )
+
+        allowed_fields = {
+            "invoice_number",
+            "invoice_date",
+            "supplier_name",
+            "customer_name",
+            "subtotal",
+            "tax",
+            "shipping",
+            "total",
+            "currency",
+            "line_items"
+        }
+
+        invalid_fields = set(corrections.keys()) - allowed_fields
+
+        if invalid_fields:
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "message": "Invalid correction fields",
+                    "invalid_fields": list(invalid_fields)
+                }
+            )
+
+        updated_invoice = {
+            **existing_invoice,
+            **corrections
+        }
+
+        updated_invoice.pop("_id", None)
+
+        validation_result = validate_invoice(updated_invoice)
+
+        updated_invoice["validation"] = validation_result
+        updated_invoice["updated_at"] = datetime.now(timezone.utc)
+
+        invoices_collection.update_one(
+            {"document_id": document_id},
+            {
+                "$set": {
+                    **updated_invoice
+                }
+            }
+        )
+
+        processing_history_collection.insert_one({
+            "document_id": document_id,
+            "action": "manual_correction",
+            "corrections": corrections,
+            "validation": validation_result,
+            "created_at": datetime.now(timezone.utc)
+        })
+
+        return jsonable_encoder({
+            "success": True,
+            "message": "Invoice corrected successfully",
+            "invoice": updated_invoice,
+            "validation": validation_result
+        })
+
+    except HTTPException:
+        raise
+
+    except Exception as error:
+        raise HTTPException(
+            status_code=500,
+            detail=str(error)
+        )
