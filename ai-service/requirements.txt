@@ -13,5 +13,6 @@ numpy
 pandas
 openpyxl
 xlrd
+xlwt  # test fixture writer for legacy .xls parsing coverage
 pytest
 httpx

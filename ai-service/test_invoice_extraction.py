@@ -1,26 +1,30 @@
-
 import json
+from types import SimpleNamespace
 
-from app.extraction.invoice_extractor import extract_invoice
+from app.extraction import invoice_extractor
 
 
-sample_ocr_text = """
-NORTHSTAR OFFICE SUPPLIES LTD.
-Invoice Number: INV-SCAN-2026-208
-Invoice Date: 12 December 2026
-Bill To: Delta Trading House
-Currency: BOT
+def test_invoice_extraction_is_structured_and_does_not_guess(monkeypatch):
+    expected = {
+        "invoice_number": "INV-SCAN-2026-208", "invoice_date": "2026-12-12",
+        "supplier_name": "NORTHSTAR OFFICE SUPPLIES LTD.", "customer_name": "Delta Trading House",
+        "subtotal": 6000, "tax": 300, "shipping": 160, "total": 6460,
+        "currency": "BDT", "line_items": [],
+    }
+    calls = []
+    def fake_generate_content(**kwargs):
+        calls.append(kwargs)
+        return SimpleNamespace(text=json.dumps(expected))
+    fake_client = SimpleNamespace(models=SimpleNamespace(generate_content=fake_generate_content))
+    monkeypatch.setattr(invoice_extractor, "client", fake_client)
 
-Wireless Mouse 3 850.00 2,550.00
-USB Keyboard 2 1,200.00 2,400.00
-Laptop Sleeve 1 1050.00 1,050.00
+    sample_text = "NORTHSTAR OFFICE SUPPLIES LTD. Invoice INV-SCAN-2026-208 Bill To Delta Trading House. Total BDT 6460."
+    result = invoice_extractor.extract_invoice(sample_text)
 
-Subtotal: BDT 6,000.00
-VAT (5%): BDT 300.00
-Shipping: BDT 160.00
-Grand Total: BDT 6,450.00
-"""
+    assert result == expected
+    assert calls and calls[0]["config"]["response_mime_type"] == "application/json"
 
-result = extract_invoice(sample_ocr_text)
 
-print(json.dumps(result, indent=2, ensure_ascii=False))
+def test_invoice_extraction_does_not_call_gemini_for_empty_text(monkeypatch):
+    monkeypatch.setattr(invoice_extractor, "client", None)
+    assert invoice_extractor.extract_invoice("")["invoice_number"] is None

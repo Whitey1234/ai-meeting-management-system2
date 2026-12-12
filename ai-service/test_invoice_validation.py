@@ -1,33 +1,26 @@
-
-import json
-
-from app.extraction.invoice_extractor import extract_invoice
 from app.validation.invoice_validator import validate_invoice
 
 
-sample_ocr_text = """
-NORTHSTAR OFFICE SUPPLIES LTD.
-Invoice Number: INV-SCAN-2026-208
-Invoice Date: 12 December 2026
-Bill To: Delta Trading House
-Currency: BOT
+def test_invoice_validation_accepts_consistent_totals():
+    invoice = {
+        "invoice_number": "INV-1", "invoice_date": "2026-12-12", "supplier_name": "Northstar",
+        "customer_name": "Delta", "subtotal": 6000, "tax": 300, "shipping": 160,
+        "total": 6460, "currency": "BDT",
+        "line_items": [{"description": "Paper", "quantity": 2, "unit_price": 3000, "line_total": 6000}],
+    }
+    result = validate_invoice(invoice)
+    assert result["is_valid"] is True
+    assert result["errors"] == []
 
-Wireless Mouse 3 850.00 2,550.00
-USB Keyboard 2 1,200.00 2,400.00
-Laptop Sleeve 1 1050.00 1,050.00
 
-Subtotal: BDT 6,000.00
-VAT (5%): BDT 300.00
-Shipping: BDT 160.00
-Grand Total: BDT 6,450.00
-"""
-
-invoice = extract_invoice(sample_ocr_text)
-validation = validate_invoice(invoice)
-
-result = {
-    "invoice": invoice,
-    "validation": validation
-}
-
-print(json.dumps(result, indent=2, ensure_ascii=False))
+def test_invoice_validation_flags_line_and_grand_total_mismatches():
+    invoice = {
+        "invoice_number": "INV-2", "invoice_date": "2026-12-12", "supplier_name": "Northstar",
+        "customer_name": "Delta", "subtotal": 50, "tax": 5, "shipping": 0,
+        "total": 54, "currency": "BDT",
+        "line_items": [{"description": "Paper", "quantity": 2, "unit_price": 25, "line_total": 45}],
+    }
+    result = validate_invoice(invoice)
+    types = {error["type"] for error in result["errors"]}
+    assert {"line_total_mismatch", "subtotal_mismatch", "grand_total_mismatch"} <= types
+    assert result["requires_manual_review"] is True

@@ -1,12 +1,6 @@
+from app import database
 
-from app.database import initialize_database, db
 
-try:
-    initialize_database()
-
-    print("\nDatabase:", db.name)
-    print("Collections:", db.list_collection_names())
-
-except Exception as error:
-    print("MongoDB connection failed:", str(error))
-
+def test_database_initialization_is_safe_when_mongodb_is_not_configured(monkeypatch):
+    monkeypatch.setattr(database, "client", None)
+    assert database.initialize_database() is False

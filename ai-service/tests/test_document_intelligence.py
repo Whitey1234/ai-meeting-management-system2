@@ -17,6 +17,34 @@ def test_csv_processing(tmp_path: Path):
     assert "Paper" in result["text"]
 
 
+def test_digital_pdf_extraction(tmp_path: Path):
+    import fitz
+    path = tmp_path / "digital.pdf"
+    document = fitz.open()
+    page = document.new_page()
+    page.insert_text((72, 72), "Invoice INV-2026-01 Total 125.00")
+    document.save(path)
+    document.close()
+    result = process_document(path)
+    assert result["total_pages"] == 1
+    assert result["pages"][0]["method"] == "digital"
+    assert "INV-2026-01" in result["text"]
+
+
+def test_scanned_pdf_ocr(tmp_path: Path):
+    import fitz
+    path = tmp_path / "scanned.pdf"
+    document = fitz.open()
+    document.new_page()
+    document.save(path)
+    document.close()
+    with patch("app.processors.pdf_processor.pytesseract.image_to_string", return_value="Scanned invoice total 44") as ocr:
+        result = process_document(path)
+    assert result["pages"][0]["method"] == "ocr"
+    assert "Scanned invoice" in result["text"]
+    ocr.assert_called_once()
+
+
 def test_multisheet_excel_processing(tmp_path: Path):
     path = tmp_path / "invoice.xlsx"
     with pd.ExcelWriter(path) as writer:
@@ -25,6 +53,22 @@ def test_multisheet_excel_processing(tmp_path: Path):
     result = process_document(path)
     assert result["total_pages"] == 2
     assert {page["sheet"] for page in result["pages"]} == {"Summary", "Items"}
+
+
+def test_xls_processing(tmp_path: Path):
+    import pytest
+    xlwt = pytest.importorskip("xlwt", reason="xlwt is only used to create a legacy XLS test fixture")
+    path = tmp_path / "legacy.xls"
+    workbook = xlwt.Workbook()
+    sheet = workbook.add_sheet("Invoice")
+    sheet.write(0, 0, "Description")
+    sheet.write(0, 1, "Total")
+    sheet.write(1, 0, "Pen")
+    sheet.write(1, 1, 3.5)
+    workbook.save(str(path))
+    result = process_document(path)
+    assert result["pages"][0]["sheet"] == "Invoice"
+    assert "Pen" in result["text"]
 
 
 def test_empty_and_unsupported_documents_fail_cleanly(tmp_path: Path):
@@ -44,6 +88,17 @@ def test_empty_and_unsupported_documents_fail_cleanly(tmp_path: Path):
         assert "unsupported" in str(error).lower()
 
 
+def test_corrupted_pdf_image_and_spreadsheet_fail_cleanly(tmp_path: Path):
+    for filename, content in (("broken.pdf", b"not a PDF"), ("broken.png", b"not an image"), ("broken.xlsx", b"not an Excel file")):
+        path = tmp_path / filename
+        path.write_bytes(content)
+        try:
+            process_document(path)
+            assert False, f"{filename} should fail decoding"
+        except ValueError:
+            pass
+
+
 def test_image_processing_uses_ocr_dispatch(tmp_path: Path):
     path = tmp_path / "sample.png"
     path.write_bytes(b"image")
@@ -57,6 +112,20 @@ def test_image_processing_uses_ocr_dispatch(tmp_path: Path):
     assert result["pages"][0]["text"] == "Invoice 123"
 
 
+def test_image_ocr_preprocesses_image_before_tesseract(monkeypatch):
+    import numpy as np
+    from PIL import Image
+    from app.processors.document_processor import _ocr_image
+    calls = []
+    monkeypatch.setattr("app.processors.document_processor.pytesseract.image_to_string",
+                        lambda image, **kwargs: calls.append((image, kwargs)) or "Invoice 12")
+    result = _ocr_image(Image.fromarray(np.full((100, 300, 3), 255, dtype=np.uint8)))
+    assert result == "Invoice 12"
+    assert calls
+    assert calls[0][0].ndim == 2
+    assert calls[0][1]["config"].startswith("--oem")
+
+
 def test_invoice_validation_detects_totals_and_currency():
     result = validate_invoice({
         "invoice_number": "1", "invoice_date": "2026-12-01", "supplier_name": "S", "customer_name": "C",
@@ -68,6 +137,28 @@ def test_invoice_validation_detects_totals_and_currency():
     assert "grand_total_mismatch" in types
     assert "unknown_currency" in types
     assert result["requires_manual_review"]
+
+
+def test_gemini_extraction_uses_mock_and_validates_schema(monkeypatch):
+    import json
+    from types import SimpleNamespace
+    from app.extraction import invoice_extractor
+    expected = {"invoice_number": "A-1", "invoice_date": None, "supplier_name": "Acme", "customer_name": None,
+                "subtotal": 5, "tax": None, "shipping": None, "total": 5, "currency": "USD", "line_items": []}
+    fake_client = SimpleNamespace(models=SimpleNamespace(generate_content=lambda **kwargs: SimpleNamespace(text=json.dumps(expected))))
+    monkeypatch.setattr(invoice_extractor, "client", fake_client)
+    result = invoice_extractor.extract_invoice("Invoice A-1 from Acme, total 5 USD")
+    assert result == expected
+
+
+def test_gemini_skips_empty_text_and_pydantic_rejects_bad_types(monkeypatch):
+    import pytest
+    from app.extraction import invoice_extractor
+    from app.schemas.invoice import InvoiceExtraction
+    monkeypatch.setattr(invoice_extractor, "client", None)
+    assert invoice_extractor.extract_invoice("   ")["line_items"] == []
+    with pytest.raises(Exception):
+        InvoiceExtraction.model_validate({"subtotal": "not-a-number"})
 
 
 class FakeCollection:
@@ -133,6 +224,7 @@ def test_upload_list_detail_search_and_correction(monkeypatch, tmp_path):
     monkeypatch.setattr(main, "invoices_collection", invoices)
     monkeypatch.setattr(main, "processing_history_collection", history)
     monkeypatch.setattr(main, "database_available", lambda: True)
+    monkeypatch.setattr(main, "_database_initialized", True)
     monkeypatch.setattr(main, "UPLOAD_DIR", tmp_path)
     monkeypatch.setattr(main, "_process_stored_document", lambda document_id: None)
     client = TestClient(main.app)
@@ -148,14 +240,68 @@ def test_upload_list_detail_search_and_correction(monkeypatch, tmp_path):
     assert corrected.status_code == 200
 
 
+def test_multiple_upload_isolates_one_invalid_file(monkeypatch, tmp_path):
+    docs, history = FakeCollection(), FakeCollection()
+    monkeypatch.setattr(main, "documents_collection", docs)
+    monkeypatch.setattr(main, "invoices_collection", FakeCollection())
+    monkeypatch.setattr(main, "processing_history_collection", history)
+    monkeypatch.setattr(main, "database_available", lambda: True)
+    monkeypatch.setattr(main, "_database_initialized", True)
+    monkeypatch.setattr(main, "UPLOAD_DIR", tmp_path)
+    monkeypatch.setattr(main, "_dispatch_processing", lambda *_: "queued")
+    response = TestClient(main.app).post("/api/documents/upload-multiple", files=[
+        ("files", ("valid.csv", b"Name,Total\nA,3", "text/csv")),
+        ("files", ("invalid.doc", b"bad", "application/msword")),
+    ])
+    assert response.status_code == 200
+    assert [item["success"] for item in response.json()["results"]] == [True, False]
+    assert len(docs.rows) == 1
+
+
 def test_comparison_reports_actual_mismatches(monkeypatch):
     invoices = FakeCollection()
     invoices.insert_one({"document_id": "a", "total": 10, "currency": "USD"})
     invoices.insert_one({"document_id": "b", "total": 12, "currency": "USD"})
     monkeypatch.setattr(main, "invoices_collection", invoices)
     monkeypatch.setattr(main, "database_available", lambda: True)
+    monkeypatch.setattr(main, "_database_initialized", True)
     monkeypatch.setattr(main, "_history", lambda *_: None)
     report = TestClient(main.app).get("/api/documents/compare?document_a=a&document_b=b").json()["report"]
     total = next(row for row in report["mismatched_fields"] if row["field"] == "total")
     assert total["difference"] == -2
     assert report["requires_manual_review"]
+
+
+def test_duplicate_invoice_detection_is_recorded(monkeypatch, tmp_path):
+    docs, invoices, history = FakeCollection(), FakeCollection(), FakeCollection()
+    docs.insert_one({"document_id": "new", "stored_filename": "new.pdf", "processing_status": "queued"})
+    invoices.insert_one({"document_id": "old", "invoice_number": "INV-9", "supplier_name": "Acme"})
+    monkeypatch.setattr(main, "documents_collection", docs)
+    monkeypatch.setattr(main, "invoices_collection", invoices)
+    monkeypatch.setattr(main, "processing_history_collection", history)
+    monkeypatch.setattr(main, "database_available", lambda: True)
+    monkeypatch.setattr(main, "UPLOAD_DIR", tmp_path)
+    monkeypatch.setattr(main, "process_document", lambda _: {"total_pages": 1, "text": "invoice content", "pages": []})
+    monkeypatch.setattr(main, "extract_invoice", lambda _: {
+        "invoice_number": "INV-9", "invoice_date": "2026-01-01", "supplier_name": "Acme", "customer_name": "Buyer",
+        "subtotal": 10, "tax": 0, "shipping": 0, "total": 10, "currency": "USD", "line_items": []
+    })
+    main._process_stored_document("new")
+    saved = next(row for row in invoices.rows if row.get("document_id") == "new")
+    assert saved["is_duplicate"] is True
+    assert saved["validation"]["requires_manual_review"] is True
+    assert any(warning["type"] == "duplicate_invoice" for warning in saved["validation"]["warnings"])
+
+
+def test_status_history_and_reprocess_api(monkeypatch):
+    docs, history = FakeCollection(), FakeCollection()
+    docs.insert_one({"document_id": "d1", "processing_status": "failed", "stored_filename": "d1.csv"})
+    monkeypatch.setattr(main, "documents_collection", docs)
+    monkeypatch.setattr(main, "processing_history_collection", history)
+    monkeypatch.setattr(main, "database_available", lambda: True)
+    monkeypatch.setattr(main, "_database_initialized", True)
+    monkeypatch.setattr(main, "_dispatch_processing", lambda *_: "queued")
+    client = TestClient(main.app)
+    assert client.get("/api/documents/d1/status").json()["processing_status"] == "failed"
+    assert client.get("/api/documents/d1/history").status_code == 200
+    assert client.post("/api/documents/d1/reprocess").json()["processing_status"] == "queued"

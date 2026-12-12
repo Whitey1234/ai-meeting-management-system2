@@ -1,20 +1,14 @@
+import json
+from types import SimpleNamespace
 
-import os
-from dotenv import load_dotenv
-from google import genai
+from app.extraction import invoice_extractor
 
-load_dotenv()
 
-api_key = os.getenv("GEMINI_API_KEY")
-
-if not api_key:
-    raise ValueError("GEMINI_API_KEY not found in .env")
-
-client = genai.Client(api_key=api_key)
-
-response = client.models.generate_content(
-    model="gemini-3.5-flash-lite",
-    contents="Return only this JSON: {\"status\": \"connected\"}"
-)
-
-print(response.text)
+def test_gemini_client_is_mocked_and_no_network_call_is_made(monkeypatch):
+    calls = []
+    response = SimpleNamespace(text=json.dumps({"invoice_number": "MOCK-1", "line_items": []}))
+    fake_client = SimpleNamespace(models=SimpleNamespace(generate_content=lambda **kwargs: calls.append(kwargs) or response))
+    monkeypatch.setattr(invoice_extractor, "client", fake_client)
+    result = invoice_extractor.extract_invoice("Invoice MOCK-1 total not shown")
+    assert result["invoice_number"] == "MOCK-1"
+    assert len(calls) == 1
