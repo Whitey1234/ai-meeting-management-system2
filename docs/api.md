@@ -14,6 +14,7 @@ Base URL: `http://localhost:8000`. JSON errors use FastAPI's `detail` field.
 | `GET /api/documents/{id}` | Read metadata, extracted text, invoice, and validation. |
 | `PATCH /api/documents/{id}/correction` | Submit JSON with invoice fields to correct; returns updated validation. |
 | `POST /api/documents/{id}/reprocess` | Queue an idempotent retry unless already queued or processing. |
+| `POST /api/chat` | Ask a question grounded in 1–5 completed documents. JSON body: `{"question":"What is the total?","document_ids":["..."],"history":[{"role":"user","content":"..."}]}`. Returns an answer and source filenames. Requires `GEMINI_API_KEY`. |
 | `GET /health` | API health and storage availability. |
 
 Uploads are limited to `MAX_UPLOAD_MB` (default 25 MB). Supported suffixes: PDF, JPG, JPEG, PNG, TIF, TIFF, XLSX, XLS, and CSV. The legacy `POST /api/documents/pdf` remains available for existing PDF clients.

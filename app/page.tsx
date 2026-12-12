@@ -20,6 +20,7 @@ type Invoice = {
   line_items?: { description?: string | null; quantity?: number | null; unit_price?: number | null; line_total?: number | null }[];
   validation?: { is_valid: boolean; requires_manual_review: boolean; errors: { field: string; message: string }[]; warnings: { field: string; message: string }[] };
 };
+type ChatMessage = { role: "user" | "assistant"; content: string; sources?: { document_id: string; filename: string }[] };
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 const supported = ".pdf,.jpg,.jpeg,.png,.tif,.tiff,.xlsx,.xls,.csv";
 const money = (value?: number | null, currency?: string | null) => value == null ? "—" : `${currency || ""} ${Number(value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`.trim();
@@ -36,6 +37,10 @@ export default function Home() {
   const [rightId, setRightId] = useState("");
   const [comparison, setComparison] = useState<Record<string, unknown> | null>(null);
   const [corrections, setCorrections] = useState<Record<string, string>>({});
+  const [chatDocumentIds, setChatDocumentIds] = useState<string[]>([]);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [chatInput, setChatInput] = useState("");
+  const [chatBusy, setChatBusy] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
 
   const loadDocuments = useCallback(async () => {
@@ -109,6 +114,22 @@ export default function Home() {
     } catch (error) { setMessage(error instanceof Error ? error.message : "Comparison failed"); }
   };
 
+  const askChat = async () => {
+    const question = chatInput.trim();
+    if (!question || !chatDocumentIds.length || chatBusy) return;
+    setChatBusy(true); setChatInput(""); setChatMessages((current) => [...current, { role: "user", content: question }]);
+    try {
+      const history = chatMessages.map(({ role, content }) => ({ role, content }));
+      const response = await fetch(`${API}/api/chat`, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question, document_ids: chatDocumentIds, history }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || "Chat request failed");
+      setChatMessages((current) => [...current, { role: "assistant", content: data.answer, sources: data.sources || [] }]);
+    } catch (error) {
+      setChatMessages((current) => [...current, { role: "assistant", content: error instanceof Error ? error.message : "Chat request failed" }]);
+    } finally { setChatBusy(false); }
+  };
+
   const handleDrop = (event: DragEvent<HTMLDivElement>) => { event.preventDefault(); setDragging(false); void upload(event.dataTransfer.files); };
   const counts = useMemo(() => ({ total: documents.length, completed: documents.filter((d) => d.processing_status === "completed").length, failed: documents.filter((d) => d.processing_status === "failed").length, review: documents.filter((d) => d.requires_manual_review).length }), [documents]);
   const detailInvoice = detail?.invoice;
@@ -121,6 +142,7 @@ export default function Home() {
       <a className="nav-item" href="#documents"><span>▤</span> Documents <b>{documents.length}</b></a>
       <a className="nav-item" href="#upload"><span>⇧</span> Upload files</a>
       <a className="nav-item" href="#compare"><span>⇄</span> Compare</a>
+      <a className="nav-item" href="#assistant"><span>✳</span> AI assistant</a>
       <div className="sidebar-foot"><div className="connection-dot"/> API connection <span>•</span><a href={`${API}/health`} target="_blank" rel="noreferrer">check</a><p>AI DOCUMENT INTELLIGENCE<br/>Workspace · Local</p></div>
     </aside>
     <section className="main-area">
@@ -148,6 +170,15 @@ export default function Home() {
             {documents.map((doc) => <tr key={doc.document_id} onClick={() => void openDetail(doc)} className="clickable-row"><td><div className="file-cell"><span className={`file-badge ${doc.file_type === "pdf" ? "pdf" : "sheet"}`}>{doc.file_type.toUpperCase().slice(0, 3)}</span><span><strong>{doc.original_filename}</strong><small>{doc.file_type.toUpperCase()} document</small></span></div></td><td>{doc.invoice_number || <span className="muted">—</span>}</td><td>{doc.supplier_name || <span className="muted">—</span>}</td><td>{doc.created_at ? new Date(doc.created_at).toLocaleDateString() : "—"}</td><td><Status status={doc.processing_status} review={doc.requires_manual_review}/></td><td className="row-arrow">›</td></tr>)}
             {!documents.length && <tr><td colSpan={6} className="empty-state"><span>▤</span><strong>No documents yet</strong><small>Upload your first invoice to see it here.</small></td></tr>}
           </tbody></table></div><div className="table-footer">Showing <strong>{documents.length}</strong> documents <button onClick={() => void loadDocuments()}>↻ Refresh</button></div>
+        </section>
+        <section className="panel assistant-panel" id="assistant">
+          <div className="section-heading"><div><div className="eyebrow">DOCUMENT Q&amp;A</div><h2>Ask your documents</h2><p>Ask about extracted invoice details. Answers are grounded in the documents you select.</p></div><span className="assistant-mark">✳</span></div>
+          <div className="assistant-layout">
+            <div className="assistant-sources"><strong>Select source documents <small>{chatDocumentIds.length}/5</small></strong><div className="source-options">{documents.filter((doc) => doc.processing_status === "completed").map((doc) => <label key={doc.document_id} className="source-option"><input type="checkbox" checked={chatDocumentIds.includes(doc.document_id)} disabled={!chatDocumentIds.includes(doc.document_id) && chatDocumentIds.length >= 5} onChange={(event) => setChatDocumentIds((current) => event.target.checked ? [...current, doc.document_id] : current.filter((id) => id !== doc.document_id))}/><span><b>{doc.original_filename}</b><small>{doc.invoice_number || "Processed document"}{doc.supplier_name ? ` · ${doc.supplier_name}` : ""}</small></span></label>)}{!documents.some((doc) => doc.processing_status === "completed") && <small className="no-sources">Completed documents will appear here.</small>}</div></div>
+            <div className="assistant-chat"><div className="chat-transcript" aria-live="polite">{!chatMessages.length && <div className="chat-empty"><span>✳</span><strong>Ask a question about your invoices</strong><small>For example: “What is the total on this invoice?”</small></div>}{chatMessages.map((message, index) => <div className={`chat-message ${message.role}`} key={index}><span className="chat-role">{message.role === "user" ? "YOU" : "LEDGERLENS AI"}</span><p>{message.content}</p>{message.sources?.length ? <div className="chat-citations">Sources: {message.sources.map((source) => <button key={source.document_id} onClick={() => { const doc = documents.find((row) => row.document_id === source.document_id); if (doc) void openDetail(doc); }}>{source.filename}</button>)}</div> : null}</div>)}{chatBusy && <div className="chat-thinking"><i/> Reviewing selected documents…</div>}</div>
+              <div className="chat-composer"><textarea value={chatInput} onChange={(event) => setChatInput(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void askChat(); } }} placeholder={chatDocumentIds.length ? "Ask a question about your selected documents…" : "Select at least one processed document first"} disabled={!chatDocumentIds.length || chatBusy} maxLength={1200}/><button className="primary-button" onClick={() => void askChat()} disabled={!chatDocumentIds.length || !chatInput.trim() || chatBusy}>{chatBusy ? "Thinking…" : "Ask AI →"}</button></div><small className="chat-disclaimer">AI responses can be inaccurate. Verify important figures against the source document.</small>
+            </div>
+          </div>
         </section>
         <section className="panel compare-panel" id="compare"><div className="section-heading"><div><div className="eyebrow">RECONCILIATION</div><h2>Compare documents</h2><p>Review extracted invoice fields side by side.</p></div><span className="compare-symbol">⇄</span></div>
           <div className="compare-controls"><label>DOCUMENT A<select value={leftId} onChange={(e) => setLeftId(e.target.value)}><option value="">Select a document</option>{documents.map((d) => <option key={d.document_id} value={d.document_id}>{d.original_filename}</option>)}</select></label><span className="versus">VS</span><label>DOCUMENT B<select value={rightId} onChange={(e) => setRightId(e.target.value)}><option value="">Select a document</option>{documents.map((d) => <option key={d.document_id} value={d.document_id}>{d.original_filename}</option>)}</select></label><button className="secondary-button" disabled={!leftId || !rightId} onClick={() => void compare()}>Compare fields <span>→</span></button></div>

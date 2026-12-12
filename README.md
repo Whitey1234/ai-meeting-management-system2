@@ -6,6 +6,7 @@ LedgerLens is a document processing workspace built on Next.js 16, FastAPI, Gemi
 
 - Implemented: digital/scanned multipage PDF extraction, image OCR with preprocessing, CSV and multi-sheet XLS/XLSX parsing, structured Gemini invoice extraction, Pydantic validation, duplicate detection, MongoDB persistence, history, keyword search, corrections, reprocessing, uploads, and field-by-field comparison.
 - Implemented: responsive dashboard wired to API for upload, list/status polling, search, detail view, correction, reprocessing, history, and comparison.
+- Implemented: document-grounded AI chat for up to five selected completed documents, with source citations and recent in-session chat context.
 - Implemented: optional BullMQ consumer and authenticated local enqueue bridge. Without configured Redis, uploads use FastAPI background tasks.
 - Not implemented: Atlas Vector Search / embeddings. The working search path is keyword based.
 - Not measured: extraction accuracy and end-to-end success rates. No labeled dataset exists in this repository; see `docs/evaluation.md`.

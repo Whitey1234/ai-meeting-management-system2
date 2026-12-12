@@ -16,9 +16,9 @@ Command:
 ai-service\.venv\Scripts\python.exe -m pytest -q
 ```
 
-Result: **23 passed, 0 failed, 0 skipped**. Runtime: 9.87 seconds. Pytest reported two dependency deprecation warnings (PyMuPDF's legacy `fitz` import and Pandas' `xlrd` engine warning); neither caused a test failure.
+Result before chat UI work: 23 passed. After adding chat coverage, the final run is **26 passed, 0 failed, 0 skipped**. Runtime: 34.80 seconds. Pytest reported two dependency deprecation warnings (PyMuPDF's legacy `fitz` import and Pandas' `xlrd` engine warning); neither caused a test failure.
 
-`pytest --collect-only -q` collected 23 tests across the four legacy `ai-service/test_*.py` files and `ai-service/tests/test_document_intelligence.py`.
+`pytest --collect-only -q` collected 23 tests before chat work; the final suite contains 26 tests across the four legacy `ai-service/test_*.py` files and `ai-service/tests/test_document_intelligence.py`.
 
 ## Coverage executed
 
@@ -29,6 +29,7 @@ Result: **23 passed, 0 failed, 0 skipped**. Runtime: 9.87 seconds. Pytest report
 - Gemini extraction with mocked SDK responses, empty-text call avoidance, and Pydantic schema rejection.
 - Required invoice fields, arithmetic consistency, negative/invalid amount behavior, and duplicate invoice review flagging.
 - FastAPI single and multiple uploads, batch isolation, listing, detail, keyword search, correction, status, history, reprocessing, and document comparison through `TestClient` with mocked collections.
+- Document chat API grounding, selected-source filtering, processing/configuration errors, and mocked Gemini prompt/client behavior.
 - Offline-safe MongoDB initialization behavior.
 
 ## Earlier verification errors and fixes

@@ -16,8 +16,11 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.database import (database_available, documents_collection, initialize_database,
                           invoices_collection, processing_history_collection)
+from app.extraction import invoice_extractor
+from app.extraction.chat_assistant import answer_document_question
 from app.extraction.invoice_extractor import extract_invoice
 from app.processors.document_processor import SUPPORTED_EXTENSIONS, process_document
+from app.schemas.chat import DocumentChatRequest
 from app.validation.invoice_validator import validate_invoice
 
 logger = logging.getLogger(__name__)
@@ -201,6 +204,45 @@ async def upload_multiple(background_tasks: BackgroundTasks, files: list[UploadF
             logger.exception("Upload failed for batch entry")
             results.append({"success": False, "filename": file.filename, "error": "Upload could not be saved"})
     return {"success": any(row["success"] for row in results), "count": len(results), "results": results}
+
+
+@app.post("/api/chat")
+async def document_chat(request: DocumentChatRequest):
+    _storage_required()
+    if invoice_extractor.client is None:
+        raise HTTPException(status_code=503, detail="AI chat is not configured; set GEMINI_API_KEY")
+    document_ids = list(dict.fromkeys(request.document_ids))
+    if not document_ids:
+        raise HTTPException(status_code=422, detail="Select at least one document")
+
+    contexts = []
+    for document_id in document_ids:
+        document = documents_collection.find_one({"document_id": document_id}, {"_id": 0})
+        if not document:
+            raise HTTPException(status_code=404, detail="A selected document was not found")
+        if document.get("processing_status") != "completed":
+            raise HTTPException(status_code=409, detail="Wait until every selected document has completed processing")
+        invoice = invoices_collection.find_one({"document_id": document_id}, {"_id": 0})
+        if not invoice:
+            raise HTTPException(status_code=409, detail="Invoice extraction is not available for a selected document")
+        fields = ("invoice_number", "invoice_date", "supplier_name", "customer_name", "subtotal", "tax",
+                  "shipping", "total", "currency", "line_items", "validation", "is_duplicate")
+        safe_invoice = {key: invoice.get(key) for key in fields if key in invoice}
+        extracted = document.get("extracted_text") or {}
+        source_text = extracted.get("text") or "\n\n".join(
+            page.get("text", "") for page in extracted.get("pages", []) if isinstance(page, dict))
+        contexts.append({"document_id": document_id,
+                         "filename": document.get("original_filename", "Document"),
+                         "invoice_json": json.dumps(safe_invoice, ensure_ascii=False, default=str),
+                         "text": source_text[:12000]})
+
+    try:
+        answer = answer_document_question(request.question, contexts, [turn.model_dump() for turn in request.history])
+    except RuntimeError as error:
+        if "not configured" in str(error):
+            raise HTTPException(status_code=503, detail=str(error)) from error
+        raise HTTPException(status_code=502, detail="AI chat failed; please retry") from error
+    return {"answer": answer, "sources": [{"document_id": row["document_id"], "filename": row["filename"]} for row in contexts]}
 
 
 # Legacy endpoint retained for existing clients; processing now uses the unified pipeline.
