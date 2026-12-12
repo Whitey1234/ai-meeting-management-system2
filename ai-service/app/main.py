@@ -5,14 +5,18 @@ import shutil
 import uuid
 
 from app.processors.pdf_processor import process_pdf
+from app.extraction.invoice_extractor import extract_invoice
+from app.validation.invoice_validator import validate_invoice
+
 
 app = FastAPI(
     title="AI Document Intelligence API",
-    description="PDF processing and OCR service",
+    description="AI-powered document processing and invoice validation",
     version="1.0.0"
 )
 
-UPLOAD_DIR = Path("storage/uploads")
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+UPLOAD_DIR = PROJECT_ROOT / "storage" / "uploads"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 
@@ -25,9 +29,7 @@ async def root():
 
 @app.get("/health")
 async def health():
-    return {
-        "status": "healthy"
-    }
+    return {"status": "healthy"}
 
 
 @app.post("/api/documents/pdf")
@@ -46,18 +48,32 @@ async def upload_pdf(file: UploadFile = File(...)):
         with file_path.open("wb") as buffer:
             shutil.copyfileobj(file.file, buffer)
 
-        result = process_pdf(str(file_path))
+        # Step 1: Extract PDF text or OCR
+        pdf_result = process_pdf(str(file_path))
+
+        full_text = "\n".join(
+            page["text"] for page in pdf_result["pages"]
+        )
+
+        # Step 2: AI invoice extraction
+        invoice = extract_invoice(full_text)
+
+        # Step 3: Validate invoice
+        validation = validate_invoice(invoice)
 
         return {
             "success": True,
             "document_id": file_id,
-            "result": result
+            "processing_status": "completed",
+            "extracted_text": pdf_result,
+            "invoice": invoice,
+            "validation": validation
         }
 
     except Exception as error:
         raise HTTPException(
             status_code=500,
-            detail=f"PDF processing failed: {str(error)}"
+            detail=f"Document processing failed: {str(error)}"
         )
 
     finally:
