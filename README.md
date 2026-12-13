@@ -28,7 +28,7 @@ pip install -r ai-service\requirements.txt
 Copy-Item .env.example ai-service\.env
 ```
 
-Edit `ai-service\.env` and set `MONGODB_URI` and `GEMINI_API_KEY`. MongoDB Atlas must allow your IP. Never commit the configured `.env` file. Existing uploads and `.env` files are ignored by Git.
+Edit `ai-service\.env` and set `MONGODB_URI` and `GEMINI_API_KEY`. MongoDB Atlas must allow your IP. Never commit the configured `.env` file. New uploads and `.env` files are ignored by Git. **Before submission, review the eight pre-existing tracked PDFs in the upload folders; `.gitignore` does not untrack files already committed.**
 
 Install frontend dependencies (already present in a checked-out development workspace):
 
@@ -42,7 +42,6 @@ Set `NEXT_PUBLIC_API_URL=http://localhost:8000` in `.env.local`.
 ## Run the services
 
 Start the FastAPI service in PowerShell window 1:
-
 ```powershell
 ai-service\.venv\Scripts\Activate.ps1
 uvicorn app.main:app --reload --app-dir ai-service --host 127.0.0.1 --port 8000
@@ -78,13 +77,15 @@ The worker hosts an authenticated queue producer on `127.0.0.1:8001`; the API se
 
 ## Tests and checks
 
-Python tests are in `ai-service/tests` and mock external database/API services. Install requirements first, then run:
+All Python tests (including the legacy test modules) use mocks for automated Gemini/MongoDB calls. From the repository root, run:
 
 ```powershell
-python -m pytest ai-service\tests -q
+ai-service\.venv\Scripts\python.exe -m pytest -q
 npm.cmd run lint
 npm.cmd run build
 ```
+
+Latest automated run: 26 passed, 0 failed, 0 skipped. The live 100-page API result is documented in `docs/evaluation.md`; the full requirement matrix and remaining submission items are in `docs/final-submission-status.md`.
 
 Evaluation requires a labeled JSONL dataset (`{"text":"...","expected":{"invoice_number":"..."}}` per line). See `docs/evaluation.md`; use `python ai-service/evaluate.py --dataset path\to\labeled.jsonl --use-gemini` only when live Gemini calls are intended.
 

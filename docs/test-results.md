@@ -16,9 +16,9 @@ Command:
 ai-service\.venv\Scripts\python.exe -m pytest -q
 ```
 
-Result before chat UI work: 23 passed. After adding chat coverage, the final run is **26 passed, 0 failed, 0 skipped**. Runtime: 34.80 seconds. Pytest reported two dependency deprecation warnings (PyMuPDF's legacy `fitz` import and Pandas' `xlrd` engine warning); neither caused a test failure.
+Final run after chat coverage: **26 passed, 0 failed, 0 skipped**. Runtime: 21.74 seconds. Pytest reported two dependency deprecation warnings (PyMuPDF's legacy `fitz` import and Pandas' `xlrd` engine warning); neither caused a test failure.
 
-`pytest --collect-only -q` collected 23 tests before chat work; the final suite contains 26 tests across the four legacy `ai-service/test_*.py` files and `ai-service/tests/test_document_intelligence.py`.
+`pytest --collect-only -q` collected 26 tests across the four legacy `ai-service/test_*.py` files and `ai-service/tests/test_document_intelligence.py`.
 
 ## Coverage executed
 
@@ -32,6 +32,12 @@ Result before chat UI work: 23 passed. After adding chat coverage, the final run
 - Document chat API grounding, selected-source filtering, processing/configuration errors, and mocked Gemini prompt/client behavior.
 - Offline-safe MongoDB initialization behavior.
 
+## Live integration follow-up
+
+On 2026-12-13, a live 100-page PDF was uploaded through the running FastAPI HTTP endpoint. All 100 pages and all 99 appendix markers were retrieved from the saved document; processing completed with an extracted invoice and valid calculation checks. The run also completed CSV and two-sheet XLSX API uploads and a live document-chat request with a source citation. Exact performance and extracted values are recorded in `docs/evaluation.md`.
+
+Live MongoDB Atlas ping, one minimal Gemini generation request, and a real Tesseract OCR request on a generated image passed. The built Next.js server returned HTTP 200 and its rendered page contained the document-chat UI marker. These live checks are separate from the mocked pytest run.
+
 ## Earlier verification errors and fixes
 
 - Initial root-level pytest collection failed with `ModuleNotFoundError: No module named 'app.processors'`. Added root `pytest.ini` with `pythonpath = ai-service` and configured discovery to include the legacy Python test modules.
@@ -41,7 +47,5 @@ Result before chat UI work: 23 passed. After adding chat coverage, the final run
 
 ## Limitations
 
-- OCR behavior is tested through mocked Tesseract output; no platform Tesseract binary is required or exercised by this automated suite.
-- MongoDB persistence is exercised with fake collections, not a live Atlas instance.
-- Gemini response handling is tested with mock SDK responses; live API connectivity and model behavior are not part of this suite.
-- No performance, 1,000-page PDF, or labeled accuracy evaluation was run as part of this task.
+- Automated OCR, MongoDB, and Gemini tests remain mocked; the live checks above are point-in-time integrations, not broad reliability tests.
+- A 1,000-page PDF stress test and labeled extraction-accuracy evaluation were not performed.

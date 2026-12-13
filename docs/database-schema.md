@@ -7,3 +7,5 @@ MongoDB database defaults to `ai_document_intelligence` and uses three collectio
 - `processing_history`: document ID, timestamp, status/action, correction payloads, validation snapshot, and comparison report where applicable.
 
 The API omits internal storage filenames and paths from ordinary document responses. Existing MongoDB collections are never dropped. Keyword search checks invoice number, supplier, and customer with escaped case-insensitive regular expressions. Atlas Vector Search is not implemented or claimed; a future semantic feature requires an embedding pipeline plus an Atlas Search index over stored embeddings and a verified query path.
+
+Chat messages are currently held in dashboard session state and are not written to a MongoDB collection. The chat API only uses explicitly selected completed documents for its request context.

@@ -14,6 +14,6 @@ class DocumentChatRequest(BaseModel):
     history: list[ChatTurn] = Field(default_factory=list, max_length=12)
 
 
-class DocumentChatResponse(BaseModel):
+class DocumentChannelResponse(BaseModel):
     answer: str
     sources: list[dict[str, str]]
