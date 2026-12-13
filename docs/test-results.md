@@ -16,7 +16,7 @@ Command:
 ai-service\.venv\Scripts\python.exe -m pytest -q
 ```
 
-Final run after chat coverage: **26 passed, 0 failed, 0 skipped**. Runtime: 21.74 seconds. Pytest reported two dependency deprecation warnings (PyMuPDF's legacy `fitz` import and Pandas' `xlrd` engine warning); neither caused a test failure.
+Final run after chat coverage: **26 passed, 0 failed, 0 skipped**. Runtime: 16.61 seconds. Pytest reported two dependency deprecation warnings (PyMuPDF's legacy `fitz` import and Pandas' `xlrd` engine warning); neither caused a test failure.
 
 `pytest --collect-only -q` collected 26 tests across the four legacy `ai-service/test_*.py` files and `ai-service/tests/test_document_intelligence.py`.
 

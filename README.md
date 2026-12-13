@@ -28,7 +28,7 @@ pip install -r ai-service\requirements.txt
 Copy-Item .env.example ai-service\.env
 ```
 
-Edit `ai-service\.env` and set `MONGODB_URI` and `GEMINI_API_KEY`. MongoDB Atlas must allow your IP. Never commit the configured `.env` file. New uploads and `.env` files are ignored by Git. **Before submission, review the eight pre-existing tracked PDFs in the upload folders; `.gitignore` does not untrack files already committed.**
+Edit `ai-service\.env` and set `MONGODB_URI` and `GEMINI_API_KEY`. MongoDB Atlas must allow your IP. Never commit the configured `.env` file. New uploads and `.env` files are ignored by Git. The eight existing uploaded PDFs were removed from Git tracking only; their local copies are preserved.
 
 Install frontend dependencies (already present in a checked-out development workspace):
 

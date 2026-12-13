@@ -1,44 +1,67 @@
 # 3–5 minute submission walkthrough
 
-## Before recording
+No recording is included in this repository. Use the checklist below when recording.
 
-1. Confirm `ai-service/.env` has valid MongoDB Atlas and Gemini settings; never show the file or terminal environment.
-2. Start FastAPI and the dashboard in separate PowerShell windows using the README commands. Keep terminal windows out of the recording after startup.
-3. Open `http://localhost:3000`. Use a non-sensitive sample invoice. Keep this synthetic 100-page benchmark out of the UI demo unless you specifically want to show the measured performance case.
-4. Confirm the document is fully processed before recording the detail and chat sections.
+## Demo preparation
 
-## Talk track (about 4 minutes)
+1. In `ai-service/.env`, confirm MongoDB Atlas and Gemini are configured. Do not show this file, credentials, or terminal output in the recording.
+2. Start FastAPI from the repo root in PowerShell window 1:
 
-### 0:00–0:30 — Dashboard
+   ```powershell
+   ai-service\.venv\Scripts\Activate.ps1
+   uvicorn app.main:app --reload --app-dir ai-service --host 127.0.0.1 --port 8000
+   ```
 
-“This is LedgerLens, a document intelligence dashboard. It summarizes uploaded, completed, failed, and review-required documents. The dashboard reads from the FastAPI service and updates the list as processing completes.”
+3. Start the dashboard in PowerShell window 2 with `npm.cmd run dev`; open `http://localhost:3000`.
+4. Prepare two non-sensitive synthetic PDFs: a normal invoice and a second invoice whose printed line calculations contain a real, known total mismatch (for example, subtotal 100 + tax 5 + shipping 0, while printed total is 106). Use the document’s printed values as the correction source. Do not edit extracted values just to manufacture a pass.
+5. Keep the browser at 100% zoom, hide bookmarks/notifications, and close unrelated tabs. Confirm both uploads complete before recording.
 
-### 0:30–1:15 — Upload and processing
+## Recording sequence (about 4 minutes)
 
-“I’ll upload this sample invoice. The API stores it safely and starts background processing. The pipeline extracts digital PDF text or uses OCR for scans, parses supported spreadsheet files, then submits the source text to Gemini for structured invoice extraction.”
+### 0:00–0:25 — Dashboard
 
-Show the newly uploaded row and its processing status, then wait until it reaches Completed.
+Show the overview cards and recent document list. Say: “LedgerLens processes business documents and shows their extraction and review status. This screen is connected to the FastAPI service.”
 
-### 1:15–2:15 — Extracted invoice and validation
+### 0:25–1:05 — Upload and extraction
 
-“Here are the extracted invoice number, date, supplier, customer, currency, totals, and line items. Validation checks missing fields and arithmetic. When it finds uncertainty, a mismatch, or a duplicate, it marks the record for manual review. Corrections can be saved and are revalidated.”
+1. Click **Upload documents**.
+2. Browse to the normal synthetic invoice PDF (or drag it into the drop zone).
+3. Point to the new row and show its queued/processing status changing to **Completed**.
+4. Click the row. Show invoice number/date, supplier/customer, totals, line items, and extracted text. Say the values come from the uploaded source and Gemini extraction.
 
-Show validation findings if this sample has any. Do not manufacture an error for the demo; if the clean sample has none, explain that the status is clear and point to a test fixture/report for mismatch coverage.
+### 1:05–2:15 — Validation and manual correction
 
-### 2:15–2:50 — Search and history
+1. Return to the list and upload the known-mismatch synthetic invoice.
+2. Open its row after processing. Show the validation finding for the mismatched total and the review status. Explain the discrepancy using the printed subtotal, tax, shipping, and total.
+3. In the invoice form, change **Total** to the amount supported by the source document (for the example above, 105.00), then click **Save corrections**.
+4. Show the revalidated result and confirmation message. If Gemini did not extract the known values or validation did not flag the discrepancy, state that the demo case did not behave as expected; do not claim this step passed.
 
-“I can search by invoice number, supplier, or customer, open a document, inspect its extracted text, and review its processing history. Failed records can be reprocessed.”
+### 2:15–2:50 — Search
 
-### 2:50–3:35 — AI chat
+1. Return to **Recent documents**.
+2. Enter the normal invoice’s exact invoice number or supplier in the search field and click **Search**.
+3. Show the matching row, then open it again to demonstrate detail retrieval.
 
-“The assistant answers only from selected, completed documents. I’ll select this invoice and ask for its invoice number and grand total. The answer identifies its source document. Chat responses are AI-generated, so important values should still be checked against the source.”
+### 2:50–3:35 — AI Chat
 
-Only show this live section if Gemini is configured and the request succeeds. Otherwise state that chat is implemented but live AI access is unavailable; do not present a mock response as a live result.
+1. Open **Ask your documents**.
+2. Check the completed normal invoice in **Select source documents**.
+3. Ask: “What is the invoice number and grand total?” and click **Ask AI** (or press Enter).
+4. Show the answer and its source filename citation. Say that chat is grounded in selected documents and important values should still be verified against the source.
 
-### 3:35–4:00 — Comparison and measured verification
+Only show a live answer if the request succeeds. If Gemini is unavailable, say the live chat is unavailable; do not substitute a mock answer.
 
-“The comparison view reports matching, mismatched, and missing extracted fields. For scale, the live API pipeline processed a synthetic 100-page digital PDF; the exact page count, timing, memory sample, and limitations are in the evaluation report. This was one local run, not a production throughput claim.”
+### 3:35–4:00 — Close
 
-## Submission reminder
+Say: “The project also compares extracted invoice fields. A live API test processed a synthetic 100-page PDF; the measured page count, timing, memory sample, and limitations are documented in `docs/evaluation.md`. Accuracy remains unmeasured because no labeled dataset was supplied.”
 
-Record the walkthrough using the institution's accepted screen-recording method, review the file, and submit it with the repository. The script is preparation only; no recording is included in the repository.
+## Screen-recording checklist
+
+- [ ] Use only synthetic or explicitly approved documents.
+- [ ] No `.env`, API key, database URI, private file path, or terminal credential is visible.
+- [ ] Both uploads finish before ending the recording.
+- [ ] The correction matches the printed document and validation is shown after saving.
+- [ ] Search result and AI source citation are visible.
+- [ ] No mocked output is presented as a live response.
+- [ ] Review playback and audio; save in the institution’s required format/location.
+- [ ] Submit the recording separately if required. This checklist is not itself a recording.

@@ -27,7 +27,7 @@ Assessment reviewed from `Ai Engineer Task 1.3.pdf` on 2026-12-13. Statuses belo
 | AI-assisted development disclosure | **PASS** | Included in README. |
 | Recorded walkthrough | **NOT VERIFIED** | A 3–5 minute recording is not in the repository. A preparation script is provided at `docs/walkthrough-script.md`; recording and submitting it remains manual. |
 | No committed credentials/API keys | **PASS** | Secret-pattern scan of tracked text files was clean. The only tracked env-named file is `.env.example`; actual `ai-service/.env` is not tracked. |
-| Uploaded-document hygiene | **PARTIAL** | Eight pre-existing PDFs under the upload directories are tracked in Git. Their contents were not inspected or removed. Do not submit/publish the repository until you verify they are safe or untrack them while preserving your local copies. |
+| Uploaded-document hygiene | **PASS** | Inspected all eight PDFs using text/OCR indicators without printing document content. They are uploaded data rather than source fixtures; contact-like data was present. Staged removal from Git tracking with `git rm --cached`; all eight local copies remain in place. `.gitignore` now explicitly excludes both upload directories. |
 | Push/publication | **PASS** | No push or publication was performed. |
 
 ## Exact verification commands and results
@@ -76,4 +76,4 @@ The sandbox initially blocked Atlas/Gemini networking; the same checks succeeded
 
 ## Repository notes
 
-No Git push or publication was done. `git status --short` showed working-tree modifications from the prior authorized implementation/testing and this final assessment work; no files were staged by this task. A tracked secret-pattern scan was clean, and `.env.example` is the only tracked env-named file. However, eight existing PDFs in upload directories are tracked. Their content was not inspected, and this review did not untrack or delete them. New generated files are ignored, but ignore rules do not remove already tracked files. The live harness added synthetic PDF/CSV/XLSX uploads to the same configured stores used by normal uploads; it does not delete user data.
+No Git push or publication was done. `git status --short` includes existing working-tree changes and the eight staged PDF index removals; no commit was made. The tracked secret-pattern scan was clean, `.env.example` is the only tracked env-named file, and no upload PDFs remain in the Git index. The eight local PDF copies remain untouched. New generated files are ignored; ignore rules now explicitly cover `storage/uploads` and `ai-service/storage/uploads`. The live harness added synthetic PDF/CSV/XLSX records to configured storage and MongoDB as normal API uploads; it does not delete user data.
